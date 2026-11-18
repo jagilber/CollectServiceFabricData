@@ -11,7 +11,8 @@ To report issue with collectsfdata, create a new issue in github repo [new issue
 contents token and no persisted checkout credentials. The existing documentation,
 configuration, and Kusto path exclusions still apply. After the build, CI runs the
 `CollectSFData.Tests` project on net8.0 and net48 in the Release configuration;
-a test failure fails the run.
+a test failure or zero discovered tests fails the run. TRX and coverage results
+are uploaded as the `TestResults` artifact even when the test step fails.
 
 Pushes to `main` or `master` build the exact pushed commit independently of PR
 artifacts. A release is published only after that build succeeds and the GitHub
@@ -194,6 +195,7 @@ collectSfDataDllTestProperties.json diff:
 ```
 
 using output from .\scripts\azure-az-create-aad-application-spn.ps1, enter:
+
 - AzureClientId = 'application id'
 - AzureClientCertificate = 'clientsecret'
 - AzureTenantId = 'tenant id'
@@ -294,8 +296,13 @@ dotnet test src/CollectSFData.Tests/CollectSFData.Tests.csproj -f net8.0 --setti
 - Disabling AppDomain reuse (`DisableAppDomain=true`) so each run uses a clean test host.
 - Forcing single-threaded execution (`MaxCpuCount=1`, xUnit parallelization off) to avoid simultaneous copies of large dependent assemblies.
 - Increasing session timeout to allow slower PowerShell-invoking tests to complete without abrupt host termination.
+- Auto-detecting the target framework instead of forcing net8.0 for the net48 run.
+- Failing the run if no tests are discovered (`TreatNoTestsAsError=true`).
 
-Enable code coverage later by uncommenting the `XPlat code coverage` collector block inside the runsettings file.
+The settings enable the `XPlat code coverage` collector and TRX logger. Results
+are written below `src/CollectSFData.Tests/TestResults` unless overridden with
+`--results-directory`. The optional crash-dump collector requires the signed
+Microsoft Sysinternals `procdump64.exe` on `PATH` or in `PROCDUMP_PATH` for net48.
 
 ### Test Audit Output (opt-in)
 
@@ -348,6 +355,10 @@ Focus areas still needing coverage:
 - Concurrency safety of collection modifications under simulated parallel enumeration.
 
 Use patterns already present (FluentAssertions + xUnit). Prefer small, fast unit tests; only integrate PowerShell/IO when asserting critical behaviors.
+Exercise the production parser and timestamp setters in time-validation tests.
+Exact-string mocks of normalized local timestamps are time-zone dependent and
+can pass on a developer machine but fail on a UTC CI runner. Use explicit input
+offsets and assert the resulting UTC values, including invalid and reversed ranges.
 
 ### Traits / Filtering (Optional Enhancement)
 
@@ -357,15 +368,17 @@ Introduce `[Trait("Category","Fast")]` vs `"Integration"` on future tests to ena
 dotnet test --filter "Category=Fast"
 ```
 
-### Coverage (Future)
+### Coverage
 
-Once stable, enable coverage collection:
+Run with the checked-in settings to collect coverage:
 
 ```powershell
-dotnet test -f net8.0 --settings src/CollectSFData.Tests/CollectSFData.Tests.runsettings /p:CollectCoverage=true
+dotnet test src/CollectSFData.Tests/CollectSFData.Tests.csproj -c Release -f net8.0 --settings src/CollectSFData.Tests/CollectSFData.Tests.runsettings
 ```
 
-Or uncomment the coverage collector in runsettings for portable output formats (cobertura, lcov, opencover).
+The collector emits Cobertura, LCOV, and OpenCover reports. CI also runs net48
+sequentially and retains both runtimes' results in the `TestResults` artifact.
+Coverage thresholds and report badges remain future roadmap work.
 
 ## Creating pull requests
 

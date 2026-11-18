@@ -80,6 +80,14 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
+      - name: upload test results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: TestResults
+          path: ${{ env.project_root }}/CollectSFData.Tests/TestResults
+          if-no-files-found: warn
+
       - name: build output
         shell: cmd
         run: |

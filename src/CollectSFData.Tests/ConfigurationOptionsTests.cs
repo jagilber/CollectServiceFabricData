@@ -16,38 +16,24 @@ namespace CollectSFData.Tests
         [InlineData("09/11/2025 10:15:30 -00:00")]
         public void ConvertToUtcTime_ValidFormats_ReturnsExpected(string input)
         {
-            // Arrange
-            var mockTimeProvider = new Mock<ITimeProvider>();
             var expectedTime = new DateTime(2025, 9, 11, 10, 15, 30, DateTimeKind.Utc);
-            mockTimeProvider.Setup(x => x.ConvertToUtcTime(input)).Returns(expectedTime);
-            
-            var opts = new TestableConfigurationOptions(mockTimeProvider.Object);
+            var opts = new ConfigurationOptions(loadDefaultConfig: false);
 
-            // Act
             var utc = opts.ConvertToUtcTime(input);
 
-            // Assert
             utc.Should().Be(expectedTime);
             utc.Kind.Should().Be(DateTimeKind.Utc);
-            mockTimeProvider.Verify(x => x.ConvertToUtcTime(input), Times.Once);
         }
 
         [Fact]
         public void ConvertToUtcTime_InvalidFormat_ReturnsMinValue()
         {
-            // Arrange
-            var mockTimeProvider = new Mock<ITimeProvider>();
             var invalidInput = "not-a-date";
-            mockTimeProvider.Setup(x => x.ConvertToUtcTime(invalidInput)).Returns(DateTime.MinValue);
-            
-            var opts = new TestableConfigurationOptions(mockTimeProvider.Object);
+            var opts = new ConfigurationOptions(loadDefaultConfig: false);
 
-            // Act
             var utc = opts.ConvertToUtcTime(invalidInput);
 
-            // Assert
             utc.Should().Be(DateTime.MinValue);
-            mockTimeProvider.Verify(x => x.ConvertToUtcTime(invalidInput), Times.Once);
         }
 
         [Theory]

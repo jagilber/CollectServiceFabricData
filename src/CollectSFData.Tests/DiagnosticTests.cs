@@ -71,24 +71,19 @@ namespace CollectSFData.Tests
             result.Should().BeTrue();
         }
 
-        [Fact]
-        public void Debug_ValidateTime_WithValidTimes()
+        [Theory]
+        [InlineData("01/01/2023 05:00 -05:00", "01/01/2023 07:00 -05:00")]
+        [InlineData("01/01/2023 10:00 +00:00", "01/01/2023 12:00 +00:00")]
+        [InlineData("01/01/2023 15:30 +05:30", "01/01/2023 17:30 +05:30")]
+        public void ValidateTime_WithEquivalentOffsets_PreservesUtcRange(string startTimeStamp, string endTimeStamp)
         {
-            // Arrange
-            var mockTimeProvider = new Mock<ITimeProvider>();
             var startTime = new DateTime(2023, 1, 1, 10, 0, 0, DateTimeKind.Utc);
             var endTime = new DateTime(2023, 1, 1, 12, 0, 0, DateTimeKind.Utc);
-            
-            // Set up mocks to handle the actual timestamp formats that will be used
-            mockTimeProvider.Setup(x => x.ConvertToUtcTime("01/01/2023 05:00 -05:00")).Returns(startTime);
-            mockTimeProvider.Setup(x => x.ConvertToUtcTime("01/01/2023 07:00 -05:00")).Returns(endTime);
-            mockTimeProvider.Setup(x => x.ConvertToUtcTime("2023-01-01T10:00:00")).Returns(startTime);
-            mockTimeProvider.Setup(x => x.ConvertToUtcTime("2023-01-01T12:00:00")).Returns(endTime);
-            
-            var config = new TestableConfigurationOptions(mockTimeProvider.Object);
-            
-            config.StartTimeStamp = "01/01/2023 05:00 -05:00";
-            config.EndTimeStamp = "01/01/2023 07:00 -05:00";
+            var config = new ConfigurationOptions(loadDefaultConfig: false)
+            {
+                StartTimeStamp = startTimeStamp,
+                EndTimeStamp = endTimeStamp
+            };
 
             _output.WriteLine($"StartTimeStamp: '{config.StartTimeStamp}'");
             _output.WriteLine($"EndTimeStamp: '{config.EndTimeStamp}'");
@@ -97,12 +92,14 @@ namespace CollectSFData.Tests
             _output.WriteLine($"HasValue(StartTimeStamp): {config.HasValue(config.StartTimeStamp)}");
             _output.WriteLine($"HasValue(EndTimeStamp): {config.HasValue(config.EndTimeStamp)}");
 
-            // Act
             bool result = config.ValidateTime();
 
-            // Assert
             _output.WriteLine($"ValidateTime result: {result}");
             result.Should().BeTrue();
+            config.StartTimeUtc.UtcDateTime.Should().Be(startTime);
+            config.EndTimeUtc.UtcDateTime.Should().Be(endTime);
+            config.ConvertToUtcTime(config.StartTimeStamp).Should().Be(startTime);
+            config.ConvertToUtcTime(config.EndTimeStamp).Should().Be(endTime);
         }
     }
 }
