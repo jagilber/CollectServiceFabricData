@@ -34,23 +34,27 @@ namespace CollectSFData.Common
 
         public bool Success { get; set; }
 
-        private Http()
+        private Http(bool allowAutoRedirect)
         {
-#if NET462
-            _httpClient = new HttpClient();
-#else
             _httpClient = new HttpClient(new HttpClientHandler()
             {
-                CheckCertificateRevocationList = true
-            });
+                AllowAutoRedirect = allowAutoRedirect,
+#if !NET462
+                CheckCertificateRevocationList = true,
 #endif
+            });
             _httpClient.Timeout = Timeout.InfiniteTimeSpan;
             _httpClient.DefaultRequestHeaders.Add("Accept", "application/json");
         }
 
         public static Http ClientFactory()
         {
-            return new Http();
+            return ClientFactory(allowAutoRedirect: true);
+        }
+
+        internal static Http ClientFactory(bool allowAutoRedirect)
+        {
+            return new Http(allowAutoRedirect);
         }
 
         public bool CheckConnectivity(string uri, string authToken = null, Dictionary<string, string> headers = null)

@@ -81,7 +81,7 @@ Options:
   -laid|--logAnalyticsId             [string] Log Analytics workspace ID
   -lan|--logAnalyticsName            [string] Log Analytics name to use for import
   -lap|--logAnalyticsPurge           [string] 'true' to purge 'LogAnalyticsName' data from Log Analytics
-                                         or %purge operation id% of active purge.
+                                         or the https://management.azure.com purge status URL returned by Azure.
   -lar|--logAnalyticsRecreate        [bool] recreate workspace based on existing workspace resource information.
                                          requires LogAnalyticsName, LogAnalyticsId, LogAnalyticsKey,
                                          and AzureSubscriptionId. All data in workspace will be deleted!

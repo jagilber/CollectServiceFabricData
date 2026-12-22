@@ -517,7 +517,7 @@ namespace CollectSFData.Common
 
             LogAnalyticsPurge = CmdLineApp.Option("-lap|--logAnalyticsPurge",
                     $"[string] 'true' to purge 'LogAnalyticsName' data from Log Analytics" +
-                    $"{newLine} or %purge operation id% of active purge.",
+                    $"{newLine} or the https://management.azure.com purge status URL returned by Azure.",
                     CommandOptionType.SingleValue);
 
             LogAnalyticsRecreate = CmdLineApp.Option("-lar|--logAnalyticsRecreate",

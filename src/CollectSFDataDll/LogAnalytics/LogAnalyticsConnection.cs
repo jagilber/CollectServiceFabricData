@@ -24,6 +24,7 @@ namespace CollectSFData.LogAnalytics
     {
         private readonly AzureResourceManager _arm;
         private readonly AzureResourceManager _laArm;
+        private readonly Http _purgeHttpClient = Http.ClientFactory(allowAutoRedirect: false);
         private string _armAuthResource = "https://management.core.windows.net";
         private ConfigurationOptions _config;
         private LogAnalyticsWorkspaceModel _currentWorkspaceModelModel = new LogAnalyticsWorkspaceModel();
@@ -458,9 +459,7 @@ namespace CollectSFData.LogAnalytics
                  due to their heavy impact on the data platform used by Log Analytics, the formal SLA for the completion of purge operations is set at 30 days.
             */
 
-            Http http = default(Http);
-
-            if (_config.LogAnalyticsPurge.ToLower() == "true")
+            if (string.Equals(_config.LogAnalyticsPurge, "true", StringComparison.OrdinalIgnoreCase))
             {
                 string purgeUrl = $"{Constants.ManagementAzureCom}{CurrentWorkspace.id}/purge?{_logAnalyticsApiVer}"; //api-version=2015-03-20";
 
@@ -482,39 +481,82 @@ namespace CollectSFData.LogAnalytics
                     }
                 };
 
-                http = _arm.SendRequest(purgeUrl, HttpMethod.Post, JsonConvert.SerializeObject(logAnalyticsPurge));
-                string purgeStatusUrl = http.Response.Headers.GetValues("x-ms-status-location").First();
-                int count = 0;
-
-                if (!string.IsNullOrEmpty(purgeStatusUrl))
+                if (!_purgeHttpClient.SendRequest(purgeUrl, _arm.BearerToken, JsonConvert.SerializeObject(logAnalyticsPurge), HttpMethod.Post))
                 {
-                    while (count < Constants.RetryCount)
-                    {
-                        http = _arm.SendRequest(purgeStatusUrl);
-                        if (http.ResponseStreamJson.GetValue("status").ToString() == "completed")
-                        {
-                            Log.Info("complete", ConsoleColor.Green);
-                            break;
-                        }
+                    return false;
+                }
 
-                        count++;
-                        Log.Info($"iteration: {count}");
-                        Thread.Sleep(Constants.ThreadSleepMs10000);
+                if (!_purgeHttpClient.Response.Headers.TryGetValues("x-ms-status-location", out IEnumerable<string> statusLocations)
+                    || !TryGetPurgeStatusUri(statusLocations.FirstOrDefault(), out Uri statusUri))
+                {
+                    Log.Error("Purge response did not contain a valid Log Analytics purge status URL.");
+                    return false;
+                }
+
+                for (int count = 1; count <= Constants.RetryCount; count++)
+                {
+                    if (!CheckPurgeStatus(statusUri))
+                    {
+                        return false;
                     }
+
+                    if (_purgeHttpClient.ResponseStreamJson?["status"]?.ToString() == "completed")
+                    {
+                        Log.Info("complete", ConsoleColor.Green);
+                        break;
+                    }
+
+                    Log.Info($"iteration: {count}");
+                    Thread.Sleep(Constants.ThreadSleepMs10000);
                 }
 
                 Log.Info("this may take a while as documented online for Log Analytics Purge", ConsoleColor.Green, ConsoleColor.DarkGray);
-                Log.Info($"use this url from ('x-ms-status-location') response header to check status of purge:\r\n{purgeStatusUrl}", ConsoleColor.Green, ConsoleColor.DarkGray);
+                Log.Info($"use this url from ('x-ms-status-location') response header to check status of purge:\r\n{statusUri.AbsoluteUri}", ConsoleColor.Green, ConsoleColor.DarkGray);
+                return true;
             }
-            else
+
+            if (!TryGetPurgeStatusUri(_config.LogAnalyticsPurge, out Uri configuredStatusUri))
             {
-                // check status of purge
-                Log.Info("checking status of purge request", ConsoleColor.Green);
-                http = _arm.SendRequest(_config.LogAnalyticsPurge);
+                Log.Error("LogAnalyticsPurge must be true or a valid Azure Log Analytics purge status URL.");
+                return false;
             }
 
-            Log.Info("response:", http.Success);
+            return CheckPurgeStatus(configuredStatusUri);
+        }
 
+        private bool CheckPurgeStatus(Uri statusUri)
+        {
+            Log.Info("checking status of purge request", ConsoleColor.Green);
+            bool success = _purgeHttpClient.SendRequest(statusUri.AbsoluteUri, _arm.BearerToken);
+            Log.Info("response:", success);
+            return success;
+        }
+
+        private static bool TryGetPurgeStatusUri(string value, out Uri statusUri)
+        {
+            statusUri = null;
+            if (!Uri.TryCreate(value, UriKind.Absolute, out Uri uri)
+                || !uri.IsWellFormedOriginalString()
+                || uri.GetLeftPart(UriPartial.Authority) != Constants.ManagementAzureCom
+                || uri.UserInfo.Length != 0
+                || uri.Fragment.Length != 0)
+            {
+                return false;
+            }
+
+            string[] segments = uri.AbsolutePath.Split('/');
+            if (segments.Length != 11
+                || !Guid.TryParseExact(segments[2], "D", out _)
+                || !Regex.IsMatch(Uri.UnescapeDataString(segments[4]), @"\A[\w.()-]+\z")
+                || !Regex.IsMatch(uri.AbsolutePath,
+                    @"\A/subscriptions/[^/]+/resourceGroups/[^/]+/providers/Microsoft\.OperationalInsights/workspaces/[a-z0-9-]+/operations/[a-z0-9-]+\z",
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+                || !Regex.IsMatch(uri.Query, @"\A\?api-version=[0-9]{4}-[0-9]{2}-[0-9]{2}(-preview)?\z"))
+            {
+                return false;
+            }
+
+            statusUri = uri;
             return true;
         }
 
